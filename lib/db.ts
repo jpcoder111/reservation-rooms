@@ -2,26 +2,6 @@ import Database from "better-sqlite3";
 import path from "node:path";
 import fs from "node:fs";
 
-const dataDir = path.join(process.cwd(), "data");
-if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-
-const db = new Database(path.join(dataDir, "rooms.db"));
-db.pragma("journal_mode = WAL");
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS bookings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    room_id TEXT NOT NULL,
-    booked_by TEXT NOT NULL,
-    purpose TEXT,
-    start_at TEXT NOT NULL,
-    end_at TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_bookings_room_time
-    ON bookings(room_id, start_at, end_at);
-`);
-
 export type BookingRow = {
   id: number;
   room_id: string;
@@ -41,6 +21,36 @@ export type Booking = {
   endAt: string;
 };
 
+let dbInstance: Database.Database | null = null;
+
+function getDb(): Database.Database {
+  if (dbInstance) return dbInstance;
+
+  const dbPath =
+    process.env.DATABASE_PATH ?? path.join(process.cwd(), "data", "rooms.db");
+  const dataDir = path.dirname(dbPath);
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+  const db = new Database(dbPath);
+  db.pragma("journal_mode = WAL");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bookings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id TEXT NOT NULL,
+      booked_by TEXT NOT NULL,
+      purpose TEXT,
+      start_at TEXT NOT NULL,
+      end_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_bookings_room_time
+      ON bookings(room_id, start_at, end_at);
+  `);
+
+  dbInstance = db;
+  return db;
+}
+
 function rowToBooking(row: BookingRow): Booking {
   return {
     id: row.id,
@@ -53,7 +63,7 @@ function rowToBooking(row: BookingRow): Booking {
 }
 
 export function listBookingsBetween(fromIso: string, toIso: string): Booking[] {
-  const rows = db
+  const rows = getDb()
     .prepare<[string, string], BookingRow>(
       `SELECT * FROM bookings
        WHERE end_at > ? AND start_at < ?
@@ -68,7 +78,7 @@ export function hasOverlap(
   startIso: string,
   endIso: string,
 ): boolean {
-  const row = db
+  const row = getDb()
     .prepare<[string, string, string], { count: number }>(
       `SELECT COUNT(*) as count FROM bookings
        WHERE room_id = ? AND end_at > ? AND start_at < ?`,
@@ -84,6 +94,7 @@ export function createBooking(input: {
   startAt: string;
   endAt: string;
 }): Booking {
+  const db = getDb();
   const result = db
     .prepare(
       `INSERT INTO bookings (room_id, booked_by, purpose, start_at, end_at)
@@ -103,8 +114,6 @@ export function createBooking(input: {
 }
 
 export function deleteBooking(id: number): boolean {
-  const result = db.prepare(`DELETE FROM bookings WHERE id = ?`).run(id);
+  const result = getDb().prepare(`DELETE FROM bookings WHERE id = ?`).run(id);
   return result.changes > 0;
 }
-
-export default db;
