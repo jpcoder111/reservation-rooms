@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-type Room = { id: string; name: string; capacity: number };
+type Capacity = { min: number; max: number };
+type Room = { id: string; name: string; capacity: Capacity };
+
+function formatCapacity(c: Capacity): string {
+  return c.min === c.max ? `${c.min}` : `${c.min}-${c.max}`;
+}
 type Booking = {
   id: number;
   roomId: string;
@@ -12,34 +17,59 @@ type Booking = {
   endAt: string;
 };
 
+const DAY_START_HOUR = 8;
+const DAY_END_HOUR = 20;
+const HOUR_HEIGHT = 56;
+const PX_PER_MIN = HOUR_HEIGHT / 60;
+const SNAP_MIN = 30;
+
+const HOURS = Array.from(
+  { length: DAY_END_HOUR - DAY_START_HOUR + 1 },
+  (_, i) => DAY_START_HOUR + i,
+);
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
 function toLocalInput(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function nextHour(d: Date): Date {
-  const copy = new Date(d);
-  copy.setMinutes(0, 0, 0);
-  copy.setHours(copy.getHours() + 1);
-  return copy;
+function startOfDay(d: Date): Date {
+  const c = new Date(d);
+  c.setHours(0, 0, 0, 0);
+  return c;
 }
 
-function formatRange(start: string, end: string): string {
-  const s = new Date(start);
-  const e = new Date(end);
-  const sameDay = s.toDateString() === e.toDateString();
-  const dateFmt = new Intl.DateTimeFormat("es-CL", {
-    weekday: "short",
+function addDays(d: Date, n: number): Date {
+  const c = new Date(d);
+  c.setDate(c.getDate() + n);
+  return c;
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function formatLongDate(d: Date): string {
+  return new Intl.DateTimeFormat("es-CL", {
+    weekday: "long",
     day: "2-digit",
-    month: "short",
-  });
-  const timeFmt = new Intl.DateTimeFormat("es-CL", {
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
+function formatTime(d: Date): string {
+  return new Intl.DateTimeFormat("es-CL", {
     hour: "2-digit",
     minute: "2-digit",
-  });
-  return sameDay
-    ? `${dateFmt.format(s)} · ${timeFmt.format(s)}–${timeFmt.format(e)}`
-    : `${dateFmt.format(s)} ${timeFmt.format(s)} → ${dateFmt.format(e)} ${timeFmt.format(e)}`;
+  }).format(d);
 }
 
 export default function Home() {
@@ -48,24 +78,38 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date>(() =>
+    startOfDay(new Date()),
+  );
 
   const [roomId, setRoomId] = useState<string>("");
   const [bookedBy, setBookedBy] = useState("");
   const [purpose, setPurpose] = useState("");
-  const [startAt, setStartAt] = useState(() => toLocalInput(nextHour(new Date())));
+  const [startAt, setStartAt] = useState(() => {
+    const d = new Date();
+    d.setMinutes(0, 0, 0);
+    d.setHours(d.getHours() + 1);
+    return toLocalInput(d);
+  });
   const [endAt, setEndAt] = useState(() => {
-    const e = nextHour(new Date());
-    e.setHours(e.getHours() + 1);
-    return toLocalInput(e);
+    const d = new Date();
+    d.setMinutes(0, 0, 0);
+    d.setHours(d.getHours() + 2);
+    return toLocalInput(d);
   });
   const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   async function load() {
     setLoading(true);
     try {
+      const from = addDays(startOfDay(new Date()), -1).toISOString();
+      const to = addDays(startOfDay(new Date()), 30).toISOString();
       const [r, b] = await Promise.all([
         fetch("/api/rooms").then((res) => res.json()),
-        fetch("/api/bookings").then((res) => res.json()),
+        fetch(
+          `/api/bookings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        ).then((res) => res.json()),
       ]);
       setRooms(r.rooms);
       setBookings(b.bookings);
@@ -82,42 +126,59 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const bookingsByRoom = useMemo(() => {
+  const dayStart = useMemo(() => {
+    const d = new Date(selectedDate);
+    d.setHours(DAY_START_HOUR, 0, 0, 0);
+    return d;
+  }, [selectedDate]);
+
+  const dayEnd = useMemo(() => {
+    const d = new Date(selectedDate);
+    d.setHours(DAY_END_HOUR, 0, 0, 0);
+    return d;
+  }, [selectedDate]);
+
+  const dayBookingsByRoom = useMemo(() => {
     const map = new Map<string, Booking[]>();
     for (const b of bookings) {
+      const bs = new Date(b.startAt);
+      const be = new Date(b.endAt);
+      if (be <= dayStart || bs >= dayEnd) continue;
       const arr = map.get(b.roomId) ?? [];
       arr.push(b);
       map.set(b.roomId, arr);
     }
     return map;
-  }, [bookings]);
+  }, [bookings, dayStart, dayEnd]);
 
-  function statusOf(roomId: string): {
-    label: string;
-    tone: "free" | "busy" | "soon";
-    until?: Date;
-  } {
-    const list = bookingsByRoom.get(roomId) ?? [];
-    const current = list.find(
-      (b) => new Date(b.startAt) <= now && new Date(b.endAt) > now,
+  function blockStyle(b: Booking) {
+    const startMs = Math.max(new Date(b.startAt).getTime(), dayStart.getTime());
+    const endMs = Math.min(new Date(b.endAt).getTime(), dayEnd.getTime());
+    const top = ((startMs - dayStart.getTime()) / 60_000) * PX_PER_MIN;
+    const height = ((endMs - startMs) / 60_000) * PX_PER_MIN;
+    return { top: `${top}px`, height: `${height}px` };
+  }
+
+  function handleSlotClick(
+    e: React.MouseEvent<HTMLDivElement>,
+    rId: string,
+  ) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const minutesFromDayStart = Math.max(
+      0,
+      Math.floor(y / PX_PER_MIN / SNAP_MIN) * SNAP_MIN,
     );
-    if (current) {
-      return { label: "Ocupada", tone: "busy", until: new Date(current.endAt) };
-    }
-    const upcoming = list
-      .filter((b) => new Date(b.startAt) > now)
-      .sort(
-        (a, b) =>
-          new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
-      )[0];
-    if (upcoming) {
-      const start = new Date(upcoming.startAt);
-      const minutes = Math.round((start.getTime() - now.getTime()) / 60_000);
-      if (minutes <= 30) {
-        return { label: `Próxima en ${minutes} min`, tone: "soon", until: start };
-      }
-    }
-    return { label: "Disponible", tone: "free" };
+    const start = new Date(dayStart);
+    start.setMinutes(start.getMinutes() + minutesFromDayStart);
+    const end = new Date(start);
+    end.setHours(end.getHours() + 1);
+    if (end > dayEnd) end.setTime(dayEnd.getTime());
+    setRoomId(rId);
+    setStartAt(toLocalInput(start));
+    setEndAt(toLocalInput(end));
+    setError(null);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   async function submit(e: React.FormEvent) {
@@ -154,32 +215,76 @@ export default function Home() {
     if (res.ok) await load();
   }
 
-  const sortedBookings = useMemo(
+  const isToday = sameDay(selectedDate, now);
+  const nowOffsetPx = useMemo(() => {
+    if (!isToday) return null;
+    const minutes =
+      (now.getTime() - dayStart.getTime()) / 60_000;
+    if (minutes < 0 || minutes > (DAY_END_HOUR - DAY_START_HOUR) * 60)
+      return null;
+    return minutes * PX_PER_MIN;
+  }, [isToday, now, dayStart]);
+
+  const upcoming = useMemo(
     () =>
-      [...bookings].sort(
-        (a, b) =>
-          new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
-      ),
-    [bookings],
+      [...bookings]
+        .filter((b) => new Date(b.endAt) > now)
+        .sort(
+          (a, b) =>
+            new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
+        )
+        .slice(0, 20),
+    [bookings, now],
   );
 
+  function statusOf(rId: string): {
+    label: string;
+    tone: "free" | "busy" | "soon";
+  } {
+    const list = bookings.filter((b) => b.roomId === rId);
+    const current = list.find(
+      (b) => new Date(b.startAt) <= now && new Date(b.endAt) > now,
+    );
+    if (current) {
+      return {
+        label: `Ocupada hasta ${formatTime(new Date(current.endAt))}`,
+        tone: "busy",
+      };
+    }
+    const next = list
+      .filter((b) => new Date(b.startAt) > now)
+      .sort(
+        (a, b) =>
+          new Date(a.startAt).getTime() - new Date(b.startAt).getTime(),
+      )[0];
+    if (next) {
+      const minutes = Math.round(
+        (new Date(next.startAt).getTime() - now.getTime()) / 60_000,
+      );
+      if (minutes <= 30) {
+        return { label: `Próxima en ${minutes} min`, tone: "soon" };
+      }
+    }
+    return { label: "Disponible", tone: "free" };
+  }
+
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
-      <header className="mb-8">
+    <main className="mx-auto max-w-7xl px-4 py-8">
+      <header className="mb-6">
         <h1 className="text-3xl font-semibold tracking-tight">
           Salas de reunión
         </h1>
         <p className="text-sm text-zinc-500">
-          Reserva y disponibilidad en tiempo real
+          Disponibilidad y reservas en tiempo real
         </p>
       </header>
 
-      <section className="mb-10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {loading && rooms.length === 0
-          ? Array.from({ length: 4 }).map((_, i) => (
+          ? Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="h-28 animate-pulse rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+                className="h-16 animate-pulse rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
               />
             ))
           : rooms.map((r) => {
@@ -193,35 +298,179 @@ export default function Home() {
               return (
                 <div
                   key={r.id}
-                  className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+                  className="rounded-lg border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
                 >
-                  <div className="flex items-start justify-between">
-                    <h3 className="font-medium">{r.name}</h3>
-                    <span className="text-xs text-zinc-500">
-                      {r.capacity} pers.
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="line-clamp-2 text-sm font-medium leading-tight">
+                      {r.name}
+                    </div>
+                    <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                      {formatCapacity(r.capacity)} pers.
                     </span>
                   </div>
-                  <div className="mt-3 flex items-center gap-2">
+                  <div className="mt-2 flex items-center gap-2">
                     <span className={`h-2 w-2 rounded-full ${dotClass}`} />
-                    <span className="text-sm">{s.label}</span>
+                    <span className="text-xs text-zinc-500">{s.label}</span>
                   </div>
-                  {s.until && (
-                    <div className="mt-1 text-xs text-zinc-500">
-                      hasta{" "}
-                      {new Intl.DateTimeFormat("es-CL", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      }).format(s.until)}
-                    </div>
-                  )}
                 </div>
               );
             })}
       </section>
 
+      <section className="mb-8 rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSelectedDate(addDays(selectedDate, -1))}
+              className="rounded-md border border-zinc-300 px-2 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              aria-label="Día anterior"
+            >
+              ←
+            </button>
+            <button
+              onClick={() => setSelectedDate(startOfDay(new Date()))}
+              className="rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              Hoy
+            </button>
+            <button
+              onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+              className="rounded-md border border-zinc-300 px-2 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              aria-label="Día siguiente"
+            >
+              →
+            </button>
+            <input
+              type="date"
+              value={`${selectedDate.getFullYear()}-${pad(selectedDate.getMonth() + 1)}-${pad(selectedDate.getDate())}`}
+              onChange={(e) => {
+                const [y, m, d] = e.target.value.split("-").map(Number);
+                if (y && m && d) {
+                  const nd = new Date(y, m - 1, d);
+                  setSelectedDate(startOfDay(nd));
+                }
+              }}
+              className="ml-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+            />
+          </div>
+          <div className="text-sm font-medium capitalize text-zinc-600 dark:text-zinc-300">
+            {formatLongDate(selectedDate)}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <div
+            className="grid min-w-[720px]"
+            style={{
+              gridTemplateColumns: `64px repeat(${rooms.length}, minmax(140px, 1fr))`,
+            }}
+          >
+            <div className="sticky left-0 z-10 border-r border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900" />
+            {rooms.map((r) => (
+              <div
+                key={r.id}
+                className="border-b border-l border-zinc-200 bg-zinc-50 px-2 py-2 text-xs font-medium dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <span className="line-clamp-2 leading-tight">{r.name}</span>
+                <span className="mt-0.5 block text-[10px] font-normal text-zinc-500">
+                  {formatCapacity(r.capacity)} pers.
+                </span>
+              </div>
+            ))}
+
+            <div
+              className="sticky left-0 z-10 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+              style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
+            >
+              {HOURS.map((h) => (
+                <div
+                  key={h}
+                  className="relative -mt-2 pr-2 text-right text-[10px] text-zinc-400"
+                  style={{ height: `${HOUR_HEIGHT}px` }}
+                >
+                  {pad(h)}:00
+                </div>
+              ))}
+            </div>
+
+            {rooms.map((r) => {
+              const list = dayBookingsByRoom.get(r.id) ?? [];
+              return (
+                <div
+                  key={r.id}
+                  onClick={(e) => handleSlotClick(e, r.id)}
+                  className="relative cursor-pointer border-l border-zinc-200 dark:border-zinc-800"
+                  style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
+                >
+                  {HOURS.map((h, idx) => (
+                    <div
+                      key={h}
+                      className="absolute left-0 right-0 border-t border-zinc-100 dark:border-zinc-800"
+                      style={{ top: `${idx * HOUR_HEIGHT}px` }}
+                    />
+                  ))}
+
+                  {nowOffsetPx !== null && (
+                    <div
+                      className="pointer-events-none absolute left-0 right-0 z-10"
+                      style={{ top: `${nowOffsetPx}px` }}
+                    >
+                      <div className="h-px bg-red-500" />
+                    </div>
+                  )}
+
+                  {list.map((b) => (
+                    <div
+                      key={b.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                      className="absolute left-1 right-1 overflow-hidden rounded-md border border-blue-300 bg-blue-100 px-2 py-1 text-[11px] leading-tight text-blue-900 shadow-sm dark:border-blue-700 dark:bg-blue-900/40 dark:text-blue-100"
+                      style={blockStyle(b)}
+                      title={`${b.bookedBy}${b.purpose ? " — " + b.purpose : ""}\n${formatTime(new Date(b.startAt))}–${formatTime(new Date(b.endAt))}`}
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <div className="min-w-0">
+                          <div className="truncate font-medium">
+                            {b.bookedBy}
+                          </div>
+                          <div className="truncate text-[10px] opacity-80">
+                            {formatTime(new Date(b.startAt))}–
+                            {formatTime(new Date(b.endAt))}
+                            {b.purpose ? ` · ${b.purpose}` : ""}
+                          </div>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            cancel(b.id);
+                          }}
+                          className="shrink-0 text-[10px] text-red-600 hover:underline"
+                          aria-label="Cancelar reserva"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="px-4 py-2 text-xs text-zinc-500">
+          Tip: haz clic en un espacio libre del calendario para reservar a esa
+          hora.
+        </div>
+      </section>
+
       <section className="mb-10 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="mb-4 text-lg font-medium">Nueva reserva</h2>
-        <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <form
+          ref={formRef}
+          onSubmit={submit}
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        >
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-zinc-600 dark:text-zinc-400">Sala</span>
             <select
@@ -232,13 +481,15 @@ export default function Home() {
             >
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}
+                  {r.name} ({formatCapacity(r.capacity)} pers.)
                 </option>
               ))}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">Reservado por</span>
+            <span className="text-zinc-600 dark:text-zinc-400">
+              Reservado por
+            </span>
             <input
               required
               value={bookedBy}
@@ -295,21 +546,16 @@ export default function Home() {
 
       <section>
         <h2 className="mb-4 text-lg font-medium">Próximas reservas</h2>
-        {sortedBookings.length === 0 ? (
-          <p className="text-sm text-zinc-500">
-            No hay reservas en los próximos 7 días.
-          </p>
+        {upcoming.length === 0 ? (
+          <p className="text-sm text-zinc-500">No hay próximas reservas.</p>
         ) : (
           <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-            {sortedBookings.map((b) => {
+            {upcoming.map((b) => {
               const room = rooms.find((r) => r.id === b.roomId);
-              const isPast = new Date(b.endAt) < now;
               return (
                 <li
                   key={b.id}
-                  className={`flex items-center justify-between gap-4 px-4 py-3 ${
-                    isPast ? "opacity-50" : ""
-                  }`}
+                  className="flex items-center justify-between gap-4 px-4 py-3"
                 >
                   <div>
                     <div className="text-sm font-medium">
@@ -319,18 +565,22 @@ export default function Home() {
                       </span>
                     </div>
                     <div className="text-xs text-zinc-500">
-                      {formatRange(b.startAt, b.endAt)}
+                      {new Intl.DateTimeFormat("es-CL", {
+                        weekday: "short",
+                        day: "2-digit",
+                        month: "short",
+                      }).format(new Date(b.startAt))}{" "}
+                      · {formatTime(new Date(b.startAt))}–
+                      {formatTime(new Date(b.endAt))}
                       {b.purpose ? ` — ${b.purpose}` : ""}
                     </div>
                   </div>
-                  {!isPast && (
-                    <button
-                      onClick={() => cancel(b.id)}
-                      className="text-xs text-red-600 hover:underline"
-                    >
-                      Cancelar
-                    </button>
-                  )}
+                  <button
+                    onClick={() => cancel(b.id)}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Cancelar
+                  </button>
                 </li>
               );
             })}
