@@ -4,10 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 type Capacity = { min: number; max: number };
 type Room = { id: string; name: string; capacity: Capacity };
-
-function formatCapacity(c: Capacity): string {
-  return c.min === c.max ? `${c.min}` : `${c.min}-${c.max}`;
-}
 type Booking = {
   id: number;
   roomId: string;
@@ -31,23 +27,19 @@ const HOURS = Array.from(
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
-
 function toLocalInput(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
 function startOfDay(d: Date): Date {
   const c = new Date(d);
   c.setHours(0, 0, 0, 0);
   return c;
 }
-
 function addDays(d: Date, n: number): Date {
   const c = new Date(d);
   c.setDate(c.getDate() + n);
   return c;
 }
-
 function sameDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -55,7 +47,6 @@ function sameDay(a: Date, b: Date): boolean {
     a.getDate() === b.getDate()
   );
 }
-
 function formatLongDate(d: Date): string {
   return new Intl.DateTimeFormat("es-CL", {
     weekday: "long",
@@ -64,13 +55,35 @@ function formatLongDate(d: Date): string {
     year: "numeric",
   }).format(d);
 }
-
 function formatTime(d: Date): string {
   return new Intl.DateTimeFormat("es-CL", {
     hour: "2-digit",
     minute: "2-digit",
   }).format(d);
 }
+function formatCapacity(c: Capacity): string {
+  return c.min === c.max ? `${c.min}` : `${c.min}-${c.max}`;
+}
+
+const inputClass =
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
+
+const labelClass = "text-xs font-medium text-slate-550";
+
+const cardClass =
+  "rounded-lg border border-border bg-card text-card-foreground shadow-sm";
+
+const cardTitleClass =
+  "text-lg font-bold leading-none tracking-tight text-slate-700";
+
+const btnPrimary =
+  "inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-50";
+
+const btnOutline =
+  "inline-flex h-8 items-center justify-center whitespace-nowrap rounded-md border border-input bg-background px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20";
+
+const btnIcon =
+  "inline-flex h-8 w-8 items-center justify-center whitespace-nowrap rounded-md border border-input bg-background text-slate-600 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20";
 
 export default function Home() {
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -131,7 +144,6 @@ export default function Home() {
     d.setHours(DAY_START_HOUR, 0, 0, 0);
     return d;
   }, [selectedDate]);
-
   const dayEnd = useMemo(() => {
     const d = new Date(selectedDate);
     d.setHours(DAY_END_HOUR, 0, 0, 0);
@@ -218,8 +230,7 @@ export default function Home() {
   const isToday = sameDay(selectedDate, now);
   const nowOffsetPx = useMemo(() => {
     if (!isToday) return null;
-    const minutes =
-      (now.getTime() - dayStart.getTime()) / 60_000;
+    const minutes = (now.getTime() - dayStart.getTime()) / 60_000;
     if (minutes < 0 || minutes > (DAY_END_HOUR - DAY_START_HOUR) * 60)
       return null;
     return minutes * PX_PER_MIN;
@@ -269,123 +280,175 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8">
-      <header className="mb-6">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Salas de reunión
-        </h1>
-        <p className="text-sm text-zinc-500">
-          Disponibilidad y reservas en tiempo real
-        </p>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <header className="mb-8 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+              aria-hidden
+            >
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
+            </svg>
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-700 sm:text-2xl">
+              Salas de reunión
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Disponibilidad y reservas en tiempo real
+            </p>
+          </div>
+        </div>
       </header>
 
-      <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {loading && rooms.length === 0
           ? Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-16 animate-pulse rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-              />
+              <div key={i} className={`${cardClass} h-24 animate-pulse`} />
             ))
           : rooms.map((r) => {
               const s = statusOf(r.id);
-              const dotClass =
+              const tone =
                 s.tone === "busy"
-                  ? "bg-red-500"
+                  ? {
+                      pillBg: "bg-red-50",
+                      pillText: "text-red-600",
+                      dot: "bg-red-500",
+                      ring: "ring-red-100",
+                    }
                   : s.tone === "soon"
-                    ? "bg-amber-500"
-                    : "bg-emerald-500";
+                    ? {
+                        pillBg: "bg-amber-50",
+                        pillText: "text-amber-600",
+                        dot: "bg-amber-500",
+                        ring: "ring-amber-100",
+                      }
+                    : {
+                        pillBg: "bg-emerald-50",
+                        pillText: "text-emerald-600",
+                        dot: "bg-emerald-500",
+                        ring: "ring-emerald-100",
+                      };
               return (
-                <div
-                  key={r.id}
-                  className="rounded-lg border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
-                >
+                <div key={r.id} className={`${cardClass} p-4`}>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="line-clamp-2 text-sm font-medium leading-tight">
+                    <div className="line-clamp-2 text-sm font-semibold leading-tight text-slate-700">
                       {r.name}
                     </div>
-                    <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                    <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-primary">
                       {formatCapacity(r.capacity)} pers.
                     </span>
                   </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${dotClass}`} />
-                    <span className="text-xs text-zinc-500">{s.label}</span>
+                  <div
+                    className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium ring-1 ring-inset ${tone.pillBg} ${tone.pillText} ${tone.ring}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
+                    {s.label}
                   </div>
                 </div>
               );
             })}
       </section>
 
-      <section className="mb-8 rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <section className={`${cardClass} mb-8 overflow-hidden`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <button
               onClick={() => setSelectedDate(addDays(selectedDate, -1))}
-              className="rounded-md border border-zinc-300 px-2 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              className={btnIcon}
               aria-label="Día anterior"
             >
-              ←
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
             </button>
             <button
               onClick={() => setSelectedDate(startOfDay(new Date()))}
-              className="rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              className={btnOutline}
             >
               Hoy
             </button>
             <button
               onClick={() => setSelectedDate(addDays(selectedDate, 1))}
-              className="rounded-md border border-zinc-300 px-2 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              className={btnIcon}
               aria-label="Día siguiente"
             >
-              →
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
             </button>
             <input
               type="date"
               value={`${selectedDate.getFullYear()}-${pad(selectedDate.getMonth() + 1)}-${pad(selectedDate.getDate())}`}
               onChange={(e) => {
                 const [y, m, d] = e.target.value.split("-").map(Number);
-                if (y && m && d) {
-                  const nd = new Date(y, m - 1, d);
-                  setSelectedDate(startOfDay(nd));
-                }
+                if (y && m && d) setSelectedDate(startOfDay(new Date(y, m - 1, d)));
               }}
-              className="ml-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+              className="ml-1 rounded-md border border-input bg-background px-2 py-1 text-sm text-slate-700 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
-          <div className="text-sm font-medium capitalize text-zinc-600 dark:text-zinc-300">
+          <div className="text-sm font-semibold capitalize text-slate-600">
             {formatLongDate(selectedDate)}
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <div
-            className="grid min-w-[720px]"
+            className="grid min-w-[760px]"
             style={{
               gridTemplateColumns: `64px repeat(${rooms.length}, minmax(140px, 1fr))`,
             }}
           >
-            <div className="sticky left-0 z-10 border-r border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900" />
+            <div className="border-b border-r border-border bg-slate-25" />
             {rooms.map((r) => (
               <div
                 key={r.id}
-                className="border-b border-l border-zinc-200 bg-zinc-50 px-2 py-2 text-xs font-medium dark:border-zinc-800 dark:bg-zinc-900"
+                className="border-b border-l border-border bg-slate-25 px-3 py-2"
               >
-                <span className="line-clamp-2 leading-tight">{r.name}</span>
-                <span className="mt-0.5 block text-[10px] font-normal text-zinc-500">
+                <div className="line-clamp-2 text-xs font-semibold leading-tight text-slate-700">
+                  {r.name}
+                </div>
+                <div className="mt-0.5 text-[10px] font-medium text-muted-foreground">
                   {formatCapacity(r.capacity)} pers.
-                </span>
+                </div>
               </div>
             ))}
 
             <div
-              className="sticky left-0 z-10 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+              className="border-r border-border bg-background"
               style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
             >
               {HOURS.map((h) => (
                 <div
                   key={h}
-                  className="relative -mt-2 pr-2 text-right text-[10px] text-zinc-400"
+                  className="relative -mt-2 pr-2 text-right text-[10px] font-medium text-slate-400"
                   style={{ height: `${HOUR_HEIGHT}px` }}
                 >
                   {pad(h)}:00
@@ -399,42 +462,42 @@ export default function Home() {
                 <div
                   key={r.id}
                   onClick={(e) => handleSlotClick(e, r.id)}
-                  className="relative cursor-pointer border-l border-zinc-200 dark:border-zinc-800"
+                  className="relative cursor-pointer border-l border-border bg-background transition-colors hover:bg-blue-25"
                   style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
                 >
                   {HOURS.map((h, idx) => (
                     <div
                       key={h}
-                      className="absolute left-0 right-0 border-t border-zinc-100 dark:border-zinc-800"
+                      className="absolute inset-x-0 border-t border-slate-100"
                       style={{ top: `${idx * HOUR_HEIGHT}px` }}
                     />
                   ))}
 
                   {nowOffsetPx !== null && (
                     <div
-                      className="pointer-events-none absolute left-0 right-0 z-10"
+                      className="pointer-events-none absolute inset-x-0 z-10"
                       style={{ top: `${nowOffsetPx}px` }}
                     >
-                      <div className="h-px bg-red-500" />
+                      <div className="relative h-px bg-red-500">
+                        <span className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
+                      </div>
                     </div>
                   )}
 
                   {list.map((b) => (
                     <div
                       key={b.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                      }}
-                      className="absolute left-1 right-1 overflow-hidden rounded-md border border-blue-300 bg-blue-100 px-2 py-1 text-[11px] leading-tight text-blue-900 shadow-sm dark:border-blue-700 dark:bg-blue-900/40 dark:text-blue-100"
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute left-1 right-1 z-[1] overflow-hidden rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] leading-tight text-blue-700 shadow-sm transition-shadow hover:shadow-md dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-100"
                       style={blockStyle(b)}
                       title={`${b.bookedBy}${b.purpose ? " — " + b.purpose : ""}\n${formatTime(new Date(b.startAt))}–${formatTime(new Date(b.endAt))}`}
                     >
                       <div className="flex items-start justify-between gap-1">
                         <div className="min-w-0">
-                          <div className="truncate font-medium">
+                          <div className="truncate font-semibold">
                             {b.bookedBy}
                           </div>
-                          <div className="truncate text-[10px] opacity-80">
+                          <div className="truncate text-[10px] text-blue-600/80">
                             {formatTime(new Date(b.startAt))}–
                             {formatTime(new Date(b.endAt))}
                             {b.purpose ? ` · ${b.purpose}` : ""}
@@ -445,10 +508,10 @@ export default function Home() {
                             e.stopPropagation();
                             cancel(b.id);
                           }}
-                          className="shrink-0 text-[10px] text-red-600 hover:underline"
+                          className="shrink-0 rounded text-[12px] text-blue-500 hover:text-red-600"
                           aria-label="Cancelar reserva"
                         >
-                          ✕
+                          ×
                         </button>
                       </div>
                     </div>
@@ -458,26 +521,30 @@ export default function Home() {
             })}
           </div>
         </div>
-        <div className="px-4 py-2 text-xs text-zinc-500">
-          Tip: haz clic en un espacio libre del calendario para reservar a esa
-          hora.
+        <div className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+          Tip: haz clic en un espacio libre del calendario para reservar.
         </div>
       </section>
 
-      <section className="mb-10 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="mb-4 text-lg font-medium">Nueva reserva</h2>
+      <section className={`${cardClass} mb-8 p-6`}>
+        <div className="mb-5 flex flex-col gap-1">
+          <h2 className={cardTitleClass}>Nueva reserva</h2>
+          <p className="text-sm text-muted-foreground">
+            Reserva una sala para una franja horaria.
+          </p>
+        </div>
         <form
           ref={formRef}
           onSubmit={submit}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
         >
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">Sala</span>
+          <label className="flex flex-col gap-1.5">
+            <span className={labelClass}>Sala</span>
             <select
               required
               value={roomId}
               onChange={(e) => setRoomId(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+              className={inputClass}
             >
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -486,58 +553,52 @@ export default function Home() {
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">
-              Reservado por
-            </span>
+          <label className="flex flex-col gap-1.5">
+            <span className={labelClass}>Reservado por</span>
             <input
               required
               value={bookedBy}
               onChange={(e) => setBookedBy(e.target.value)}
               placeholder="Tu nombre"
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+              className={inputClass}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">Inicio</span>
+          <label className="flex flex-col gap-1.5">
+            <span className={labelClass}>Inicio</span>
             <input
               required
               type="datetime-local"
               value={startAt}
               onChange={(e) => setStartAt(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+              className={inputClass}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600 dark:text-zinc-400">Fin</span>
+          <label className="flex flex-col gap-1.5">
+            <span className={labelClass}>Fin</span>
             <input
               required
               type="datetime-local"
               value={endAt}
               onChange={(e) => setEndAt(e.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+              className={inputClass}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm sm:col-span-2">
-            <span className="text-zinc-600 dark:text-zinc-400">
-              Motivo (opcional)
-            </span>
+          <label className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className={labelClass}>Motivo (opcional)</span>
             <input
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
               placeholder="Ej: Sync producto"
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+              className={inputClass}
             />
           </label>
           {error && (
-            <p className="text-sm text-red-600 sm:col-span-2">{error}</p>
+            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600 sm:col-span-2">
+              {error}
+            </p>
           )}
           <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
-            >
+            <button type="submit" disabled={submitting} className={btnPrimary}>
               {submitting ? "Guardando..." : "Reservar"}
             </button>
           </div>
@@ -545,11 +606,13 @@ export default function Home() {
       </section>
 
       <section>
-        <h2 className="mb-4 text-lg font-medium">Próximas reservas</h2>
+        <h2 className={`${cardTitleClass} mb-4`}>Próximas reservas</h2>
         {upcoming.length === 0 ? (
-          <p className="text-sm text-zinc-500">No hay próximas reservas.</p>
+          <div className={`${cardClass} px-4 py-6 text-center text-sm text-muted-foreground`}>
+            No hay próximas reservas.
+          </div>
         ) : (
-          <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className={`${cardClass} divide-y divide-border overflow-hidden`}>
             {upcoming.map((b) => {
               const room = rooms.find((r) => r.id === b.roomId);
               return (
@@ -557,14 +620,14 @@ export default function Home() {
                   key={b.id}
                   className="flex items-center justify-between gap-4 px-4 py-3"
                 >
-                  <div>
-                    <div className="text-sm font-medium">
-                      {room?.name ?? b.roomId}
-                      <span className="ml-2 font-normal text-zinc-500">
-                        · {b.bookedBy}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                      <span className="truncate">{room?.name ?? b.roomId}</span>
+                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-primary">
+                        {b.bookedBy}
                       </span>
                     </div>
-                    <div className="text-xs text-zinc-500">
+                    <div className="mt-0.5 text-xs text-muted-foreground">
                       {new Intl.DateTimeFormat("es-CL", {
                         weekday: "short",
                         day: "2-digit",
@@ -577,7 +640,7 @@ export default function Home() {
                   </div>
                   <button
                     onClick={() => cancel(b.id)}
-                    className="text-xs text-red-600 hover:underline"
+                    className="rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
                   >
                     Cancelar
                   </button>
